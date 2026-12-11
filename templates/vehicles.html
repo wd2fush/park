@@ -1,0 +1,207 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}车辆档案{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h2 class="h5 mb-1">车辆档案管理</h2>
+    <p class="text-muted-sm mb-0">维护车牌、车主、手机号、车型与车辆照片，车牌号需符合中国车牌格式</p>
+  </div>
+  <button class="btn btn-success" type="button" id="btnCreate"
+          style="background: var(--sp-primary); border-color: var(--sp-primary);">+ 新增车辆</button>
+</div>
+
+<div class="sp-card">
+  <div class="card-head">
+    <form class="d-flex gap-2" method="get" id="searchForm" action="{% url 'parking:vehicle_list' %}">
+      <input type="search" class="form-control form-control-sm" name="q" value="{{ keyword }}"
+             placeholder="车牌 / 车主 / 手机号" style="width: 240px;">
+      <button class="btn btn-sm btn-outline-success" type="submit">搜索</button>
+      {% if keyword %}
+      <a class="btn btn-sm btn-outline-secondary" href="{% url 'parking:vehicle_list' %}">重置</a>
+      {% endif %}
+    </form>
+    <span class="text-muted-sm">共 {{ total }} 辆车</span>
+  </div>
+  <div id="tableWrap" data-page="{{ page_obj.number }}">
+    {% include "parking/_vehicle_table.html" %}
+  </div>
+</div>
+
+<!-- 新增 / 编辑弹窗 -->
+<div class="modal fade" id="vehicleModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="vehicleModalTitle">新增车辆</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <form id="vehicleForm" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="id" id="vehicleId">
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-12">
+              <label class="form-label">车牌号 <span class="text-danger">*</span></label>
+              <input type="text" class="form-control text-uppercase" name="plate_number" id="fieldPlate"
+                     maxlength="8" placeholder="如 京A12345" autocomplete="off">
+              <div class="invalid-feedback" data-err="plate_number"></div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">车主姓名 <span class="text-danger">*</span></label>
+              <input type="text" class="form-control" name="owner_name" placeholder="请输入车主姓名">
+              <div class="invalid-feedback" data-err="owner_name"></div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">手机号 <span class="text-danger">*</span></label>
+              <input type="text" class="form-control" name="phone" maxlength="11" placeholder="11 位手机号">
+              <div class="invalid-feedback" data-err="phone"></div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">车型</label>
+              <select class="form-select" name="vehicle_type">
+                {% for item in vehicle_types %}<option value="{{ item }}">{{ item }}</option>{% endfor %}
+              </select>
+              <div class="invalid-feedback" data-err="vehicle_type"></div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">状态</label>
+              <select class="form-select" name="status">
+                <option value="normal">正常</option>
+                <option value="disabled">停用</option>
+              </select>
+              <div class="invalid-feedback" data-err="status"></div>
+            </div>
+            <div class="col-12">
+              <label class="form-label">车辆照片</label>
+              <input type="file" class="form-control" name="photo" accept="image/*" id="fieldPhoto">
+              <div class="invalid-feedback" data-err="photo"></div>
+              <img id="photoPreview" class="thumb mt-2 d-none" alt="照片预览">
+            </div>
+            <div class="col-12">
+              <label class="form-label">备注</label>
+              <input type="text" class="form-control" name="remark" placeholder="选填">
+              <div class="invalid-feedback" data-err="remark"></div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">取消</button>
+          <button type="submit" class="btn btn-success"
+                  style="background: var(--sp-primary); border-color: var(--sp-primary);">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  const vehicleForm = document.getElementById('vehicleForm');
+  const vehicleModalEl = document.getElementById('vehicleModal');
+  const vehicleModal = new bootstrap.Modal(vehicleModalEl);
+  let currentPage = document.getElementById('tableWrap').dataset.page || 1;
+
+  function refreshTable(page) {
+    currentPage = page || currentPage || 1;
+    const keyword = new URLSearchParams(window.location.search).get('q') || '';
+    fetch('{% url "parking:vehicle_list" %}?partial=1&page=' + currentPage +
+          '&q=' + encodeURIComponent(keyword), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+      .then(function (r) { return r.text(); })
+      .then(function (html) {
+        const wrap = document.getElementById('tableWrap');
+        wrap.innerHTML = html;
+        wrap.dataset.page = currentPage;
+        bindRowActions();
+      });
+  }
+
+  function bindRowActions() {
+    document.querySelectorAll('[data-edit]').forEach(function (btn) {
+      btn.onclick = function () { openEdit(btn.dataset.edit); };
+    });
+    document.querySelectorAll('[data-delete]').forEach(function (btn) {
+      btn.onclick = function () {
+        SP.confirm('确认删除车辆 ' + btn.dataset.plate + ' 吗？删除后该车辆的月卡也会一并移除。')
+          .then(function (confirmed) {
+            if (!confirmed) return;
+            SP.post('{% url "parking:vehicle_delete" %}', { id: btn.dataset.delete })
+              .then(function (res) {
+                SP.toast(res.status ? res.data.message : res.error, res.status ? 'success' : 'error');
+                if (res.status) refreshTable(currentPage);
+              });
+          });
+      };
+    });
+  }
+
+  function resetForm() {
+    vehicleForm.reset();
+    vehicleForm.querySelector('[name="id"]').value = '';
+    SP.clearErrors(vehicleForm);
+    document.getElementById('photoPreview').classList.add('d-none');
+  }
+
+  document.getElementById('btnCreate').addEventListener('click', function () {
+    resetForm();
+    document.getElementById('vehicleModalTitle').textContent = '新增车辆';
+    vehicleModal.show();
+  });
+
+  function openEdit(id) {
+    SP.getJSON('/vehicles/' + id + '/').then(function (res) {
+      if (!res.status) { SP.toast(res.error, 'error'); return; }
+      resetForm();
+      const item = res.data;
+      vehicleForm.querySelector('[name="id"]').value = item.id;
+      vehicleForm.querySelector('[name="plate_number"]').value = item.plate_number;
+      vehicleForm.querySelector('[name="owner_name"]').value = item.owner_name;
+      vehicleForm.querySelector('[name="phone"]').value = item.phone;
+      vehicleForm.querySelector('[name="vehicle_type"]').value = item.vehicle_type;
+      vehicleForm.querySelector('[name="status"]').value = item.status;
+      vehicleForm.querySelector('[name="remark"]').value = item.remark || '';
+      if (item.photo) {
+        const preview = document.getElementById('photoPreview');
+        preview.src = item.photo;
+        preview.classList.remove('d-none');
+      }
+      document.getElementById('vehicleModalTitle').textContent = '编辑车辆 · ' + item.plate_number;
+      vehicleModal.show();
+    });
+  }
+
+  document.getElementById('fieldPhoto').addEventListener('change', function (event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const preview = document.getElementById('photoPreview');
+    preview.src = URL.createObjectURL(file);
+    preview.classList.remove('d-none');
+  });
+
+  SP.bindPlateValidation(document.getElementById('fieldPlate'));
+
+  // 首屏服务端渲染的行需要手动绑定，否则“编辑/删除”点击无响应
+  bindRowActions();
+
+  vehicleForm.addEventListener('submit', function (event) {
+    event.preventDefault();
+    SP.clearErrors(vehicleForm);
+    const btn = vehicleForm.querySelector('[type="submit"]');
+    btn.disabled = true;
+    SP.post('{% url "parking:vehicle_save" %}', new FormData(vehicleForm))
+      .then(function (res) {
+        if (res.status) {
+          SP.toast(res.data.message);
+          vehicleModal.hide();
+          refreshTable(vehicleForm.querySelector('[name="id"]').value ? currentPage : 1);
+        } else {
+          SP.setFieldErrors(vehicleForm, res.errors);
+          SP.toast(res.error, 'error');
+        }
+      })
+      .catch(function (err) { SP.toast(err.message, 'error'); })
+      .finally(function () { btn.disabled = false; });
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,270 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}月卡管理{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h2 class="h5 mb-1">月卡管理</h2>
+    <p class="text-muted-sm mb-0">月卡有效期内车辆出场免收停车费；支持 Excel 批量导入并自动跳过已有有效月卡</p>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-secondary" href="{% url 'parking:card_template' %}">下载导入模板</a>
+    <button class="btn btn-outline-success" type="button" id="btnImport">批量导入</button>
+    <button class="btn btn-success" type="button" id="btnCreate"
+            style="background: var(--sp-primary); border-color: var(--sp-primary);">+ 新增月卡</button>
+  </div>
+</div>
+
+<div class="sp-card">
+  <div class="card-head flex-column align-items-start gap-3">
+    <ul class="nav nav-pills gap-2" style="font-size:.86rem;">
+      <li class="nav-item"><a class="nav-link {% if not state %}active{% endif %}"
+          href="?{% if keyword %}q={{ keyword|urlencode }}{% endif %}">全部</a></li>
+      <li class="nav-item"><a class="nav-link {% if state == 'valid' %}active{% endif %}"
+          href="?state=valid{% if keyword %}&q={{ keyword|urlencode }}{% endif %}">生效中</a></li>
+      <li class="nav-item"><a class="nav-link {% if state == 'soon' %}active{% endif %}"
+          href="?state=soon{% if keyword %}&q={{ keyword|urlencode }}{% endif %}">7 天内到期</a></li>
+      <li class="nav-item"><a class="nav-link {% if state == 'expired' %}active{% endif %}"
+          href="?state=expired{% if keyword %}&q={{ keyword|urlencode }}{% endif %}">已过期/停用</a></li>
+    </ul>
+    <form class="d-flex gap-2" method="get" action="{% url 'parking:card_list' %}">
+      {% if state %}<input type="hidden" name="state" value="{{ state }}">{% endif %}
+      <input type="search" class="form-control form-control-sm" name="q" value="{{ keyword }}"
+             placeholder="车牌 / 车主" style="width: 220px;">
+      <button class="btn btn-sm btn-outline-success" type="submit">搜索</button>
+      <span class="text-muted-sm ms-2 align-self-center">共 {{ total }} 张月卡</span>
+    </form>
+  </div>
+  <div id="tableWrap" data-page="{{ page_obj.number }}">
+    {% include "parking/_card_table.html" %}
+  </div>
+</div>
+
+<!-- 新增 / 编辑月卡 -->
+<div class="modal fade" id="cardModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="cardModalTitle">新增月卡</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <form id="cardForm" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="id" id="cardId">
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-12">
+              <label class="form-label">关联车辆 <span class="text-danger">*</span></label>
+              <select class="form-select" name="vehicle">
+                <option value="">请选择车辆</option>
+                {% for vehicle in vehicles %}
+                <option value="{{ vehicle.pk }}">{{ vehicle.plate_number }}（{{ vehicle.owner_name }}）</option>
+                {% endfor %}
+              </select>
+              <div class="invalid-feedback" data-err="vehicle"></div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">生效日期 <span class="text-danger">*</span></label>
+              <input type="date" class="form-control" name="start_date" id="cardStart">
+              <div class="invalid-feedback" data-err="start_date"></div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">到期日期 <span class="text-danger">*</span></label>
+              <input type="date" class="form-control" name="end_date" id="cardEnd">
+              <div class="invalid-feedback" data-err="end_date"></div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">金额(元)</label>
+              <input type="number" class="form-control" name="amount" step="0.01" min="0" value="300.00">
+              <div class="invalid-feedback" data-err="amount"></div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">状态</label>
+              <select class="form-select" name="status">
+                <option value="active">生效</option>
+                <option value="disabled">停用</option>
+              </select>
+              <div class="invalid-feedback" data-err="status"></div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">取消</button>
+          <button type="submit" class="btn btn-success"
+                  style="background: var(--sp-primary); border-color: var(--sp-primary);">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- 批量导入 -->
+<div class="modal fade" id="importModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Excel 批量导入月卡</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <form id="importForm" novalidate>
+        {% csrf_token %}
+        <div class="modal-body">
+          <p class="text-muted-sm">
+            列顺序：车牌号、生效日期、到期日期、金额、状态（可空）。日期格式 YYYY-MM-DD。
+            车牌已存在有效月卡的行将被跳过并统计。
+          </p>
+          <input type="file" class="form-control" name="file" accept=".xlsx,.xlsm" required>
+          <div id="importResult" class="mt-3"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">关闭</button>
+          <button type="submit" class="btn btn-success"
+                  style="background: var(--sp-primary); border-color: var(--sp-primary);">开始导入</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  const cardForm = document.getElementById('cardForm');
+  const cardModal = new bootstrap.Modal(document.getElementById('cardModal'));
+  const importModal = new bootstrap.Modal(document.getElementById('importModal'));
+  let currentPage = document.getElementById('tableWrap').dataset.page || 1;
+  const listURL = '{% url "parking:card_list" %}';
+
+  function refreshTable(page) {
+    currentPage = page || currentPage || 1;
+    const params = new URLSearchParams(window.location.search);
+    const query = new URLSearchParams();
+    query.set('partial', '1');
+    query.set('page', currentPage);
+    if (params.get('q')) query.set('q', params.get('q'));
+    if (params.get('state')) query.set('state', params.get('state'));
+    fetch(listURL + '?' + query.toString(), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+      .then(function (r) { return r.text(); })
+      .then(function (html) {
+        const wrap = document.getElementById('tableWrap');
+        wrap.innerHTML = html;
+        wrap.dataset.page = currentPage;
+        bindRowActions();
+      });
+  }
+
+  function bindRowActions() {
+    document.querySelectorAll('[data-edit]').forEach(function (btn) {
+      btn.onclick = function () {
+        cardForm.reset();
+        SP.clearErrors(cardForm);
+        cardForm.querySelector('[name="id"]').value = btn.dataset.edit;
+        cardForm.querySelector('[name="vehicle"]').value = btn.dataset.vehicle;
+        document.getElementById('cardStart').value = btn.dataset.start;
+        document.getElementById('cardEnd').value = btn.dataset.end;
+        cardForm.querySelector('[name="amount"]').value = btn.dataset.amount;
+        cardForm.querySelector('[name="status"]').value = btn.dataset.status;
+        document.getElementById('cardModalTitle').textContent = '编辑月卡 · ' + btn.dataset.plate;
+        cardModal.show();
+      };
+    });
+    document.querySelectorAll('[data-renew]').forEach(function (btn) {
+      btn.onclick = function () {
+        SP.confirm('为 ' + btn.dataset.plate + ' 的月卡续费 30 天？').then(function (ok) {
+          if (!ok) return;
+          SP.post('{% url "parking:card_renew" %}', { id: btn.dataset.renew, days: 30 })
+            .then(function (res) {
+              SP.toast(res.status ? res.data.message : res.error, res.status ? 'success' : 'error');
+              if (res.status) refreshTable(currentPage);
+            });
+        });
+      };
+    });
+    document.querySelectorAll('[data-delete]').forEach(function (btn) {
+      btn.onclick = function () {
+        SP.confirm('确认删除 ' + btn.dataset.plate + ' 的这张月卡吗？').then(function (ok) {
+          if (!ok) return;
+          SP.post('{% url "parking:card_delete" %}', { id: btn.dataset.delete })
+            .then(function (res) {
+              SP.toast(res.status ? res.data.message : res.error, res.status ? 'success' : 'error');
+              if (res.status) refreshTable(currentPage);
+            });
+        });
+      };
+    });
+  }
+
+  document.getElementById('btnCreate').addEventListener('click', function () {
+    cardForm.reset();
+    SP.clearErrors(cardForm);
+    cardForm.querySelector('[name="id"]').value = '';
+    const today = new Date();
+    const iso = today.toISOString().slice(0, 10);
+    document.getElementById('cardStart').value = iso;
+    const end = new Date(today.getTime() + 30 * 86400000).toISOString().slice(0, 10);
+    document.getElementById('cardEnd').value = end;
+    document.getElementById('cardModalTitle').textContent = '新增月卡';
+    cardModal.show();
+  });
+
+  document.getElementById('btnImport').addEventListener('click', function () {
+    document.getElementById('importResult').innerHTML = '';
+    document.getElementById('importForm').reset();
+    importModal.show();
+  });
+
+  cardForm.addEventListener('submit', function (event) {
+    event.preventDefault();
+    SP.clearErrors(cardForm);
+    const btn = cardForm.querySelector('[type="submit"]');
+    btn.disabled = true;
+    SP.post('{% url "parking:card_save" %}', new FormData(cardForm))
+      .then(function (res) {
+        if (res.status) {
+          SP.toast(res.data.message);
+          cardModal.hide();
+          refreshTable(1);
+        } else {
+          SP.setFieldErrors(cardForm, res.errors);
+          SP.toast(res.error, 'error');
+        }
+      })
+      .catch(function (err) { SP.toast(err.message, 'error'); })
+      .finally(function () { btn.disabled = false; });
+  });
+
+  document.getElementById('importForm').addEventListener('submit', function (event) {
+    event.preventDefault();
+    const form = event.target;
+    const file = form.querySelector('[name="file"]').files[0];
+    if (!file) { SP.toast('请选择 Excel 文件', 'warn'); return; }
+    const btn = form.querySelector('[type="submit"]');
+    btn.disabled = true;
+    SP.post('{% url "parking:card_import" %}', new FormData(form))
+      .then(function (res) {
+        const box = document.getElementById('importResult');
+        if (!res.status) {
+          box.innerHTML = '<div class="alert alert-danger py-2 px-3 mb-0 small">' + SP.escape(res.error) + '</div>';
+          return;
+        }
+        const data = res.data;
+        let html = '<div class="alert alert-success py-2 px-3 small mb-2">' + SP.escape(data.message) + '</div>';
+        if (data.errors && data.errors.length) {
+          html += '<div class="small text-danger mb-1">以下行未导入：</div><ul class="small mb-0 ps-3">';
+          data.errors.forEach(function (item) {
+            html += '<li>第 ' + item.row + ' 行' + (item.plate ? '（' + SP.escape(item.plate) + '）' : '') +
+              '：' + SP.escape(item.reason) + '</li>';
+          });
+          html += '</ul>';
+        }
+        box.innerHTML = html;
+        SP.toast(data.message);
+        refreshTable(1);
+      })
+      .catch(function (err) { SP.toast(err.message, 'error'); })
+      .finally(function () { btn.disabled = false; });
+  });
+
+  bindRowActions();
+</script>
+{% endblock %}

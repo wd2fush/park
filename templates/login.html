@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}登录{% endblock %}
+{% block body_class %}login-body{% endblock %}
+{% block main_class %}p-0{% endblock %}
+{% block content %}
+<div class="login-wrap">
+  <section class="login-side">
+    <h1>{{ SYSTEM_NAME }}</h1>
+    <p class="mt-3 mb-0" style="max-width: 420px; color:#cfe3dd;">
+      面向校园 / 园区的智能停车管理平台，入口抓拍自动识别车牌，出场按规则自动计费，
+      为管理员提供车位、月卡、台账与收入的全流程管理能力。
+    </p>
+    <div class="feature"><i></i><span>摄像头抓拍 + 车牌自动识别，进场出场一次完成</span></div>
+    <div class="feature"><i></i><span>免费 15 分钟、首小时 5 元、单日封顶 30 元的可配置计费规则</span></div>
+    <div class="feature"><i></i><span>真实数据看板：收入趋势、车型分布、24 小时进场分布</span></div>
+    <div class="feature"><i></i><span>异常台账全程可追溯，操作留痕</span></div>
+  </section>
+
+  <section class="login-card">
+    <div class="login-form">
+      <h2 class="h4 fw-bold mb-1">管理员 / 收费员登录</h2>
+      <p class="text-muted-sm mb-4">请使用分配给你的账号登录系统</p>
+      <form id="loginForm" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <div class="mb-3">
+          <label class="form-label">用户名</label>
+          <input type="text" class="form-control" name="username" autocomplete="username" placeholder="请输入用户名">
+          <div class="invalid-feedback" data-err="username"></div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">密码</label>
+          <input type="password" class="form-control" name="password" autocomplete="current-password" placeholder="请输入密码">
+          <div class="invalid-feedback" data-err="password"></div>
+        </div>
+        <div class="mb-4">
+          <label class="form-label">验证码</label>
+          <div class="d-flex gap-2">
+            <input type="text" class="form-control" name="captcha" maxlength="4" placeholder="输入右侧验证码"
+                   autocomplete="off" style="max-width: 160px;">
+            <img src="{% url 'parking:captcha' %}" alt="验证码" class="captcha-img flex-grow-1"
+                 id="captchaImg" title="点击刷新">
+          </div>
+          <div class="invalid-feedback" data-err="captcha"></div>
+        </div>
+        <button type="submit" class="btn btn-success w-100 py-2 fw-semibold" style="background: var(--sp-primary); border-color: var(--sp-primary);">
+          登 录
+        </button>
+      </form>
+      <p class="text-muted-sm mt-4 mb-0">演示账号：admin / 123456（管理员）、cashier / 123456（收费员）</p>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  const captchaImg = document.getElementById('captchaImg');
+  captchaImg.addEventListener('click', function () {
+    captchaImg.src = '{% url "parking:captcha" %}?t=' + Date.now();
+  });
+
+  const loginForm = document.getElementById('loginForm');
+  loginForm.addEventListener('submit', function (event) {
+    event.preventDefault();
+    SP.clearErrors(loginForm);
+    const btn = loginForm.querySelector('[type="submit"]');
+    btn.disabled = true;
+    SP.post('{% url "parking:login" %}', new FormData(loginForm))
+      .then(function (res) {
+        if (res.status) {
+          SP.toast('登录成功，正在进入系统…');
+          window.location.href = res.data.redirect || '/';
+          return;
+        }
+        SP.setFieldErrors(loginForm, res.errors);
+        SP.toast(res.error || '登录失败', 'error');
+        captchaImg.src = '{% url "parking:captcha" %}?t=' + Date.now();
+      })
+      .catch(function (err) { SP.toast(err.message, 'error'); })
+      .finally(function () { btn.disabled = false; });
+  });
+</script>
+{% endblock %}

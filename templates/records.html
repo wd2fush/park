@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}停车记录{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h2 class="h5 mb-1">停车记录台账</h2>
+    <p class="text-muted-sm mb-0">按车牌、状态、日期区间筛选，翻页保留筛选条件</p>
+  </div>
+  {% if can_export %}
+  <a class="btn btn-outline-success" id="btnExport"
+     href="{% url 'parking:record_export' %}{% if filter_querystring %}?{{ filter_querystring }}{% endif %}">
+    按当前筛选导出 Excel
+  </a>
+  {% endif %}
+</div>
+
+<div class="sp-card">
+  <div class="card-head">
+    <form class="row g-2 align-items-end" method="get" action="{% url 'parking:record_list' %}">
+      <div class="col-auto">
+        <label class="form-label small mb-1">车牌号</label>
+        <input type="search" class="form-control form-control-sm" name="plate" value="{{ filters.plate }}"
+               placeholder="支持模糊匹配" style="width: 160px;">
+      </div>
+      <div class="col-auto">
+        <label class="form-label small mb-1">状态</label>
+        <select class="form-select form-select-sm" name="status" style="width: 130px;">
+          <option value="">全部</option>
+          {% for value, label in status_choices %}
+          <option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-auto">
+        <label class="form-label small mb-1">入场日期从</label>
+        <input type="date" class="form-control form-control-sm" name="date_from" value="{{ filters.date_from }}">
+      </div>
+      <div class="col-auto">
+        <label class="form-label small mb-1">至</label>
+        <input type="date" class="form-control form-control-sm" name="date_to" value="{{ filters.date_to }}">
+      </div>
+      <div class="col-auto">
+        <button class="btn btn-sm btn-success" type="submit"
+                style="background: var(--sp-primary); border-color: var(--sp-primary);">筛选</button>
+      </div>
+      <div class="col-auto">
+        <a class="btn btn-sm btn-outline-secondary" href="{% url 'parking:record_list' %}">重置</a>
+      </div>
+    </form>
+  </div>
+  <div id="tableWrap" data-page="{{ page_obj.number }}">
+    {% include "parking/_record_table.html" %}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  const listURL = '{% url "parking:record_list" %}';
+  let currentPage = document.getElementById('tableWrap').dataset.page || 1;
+
+  function refreshTable(page) {
+    currentPage = page || currentPage || 1;
+    const params = new URLSearchParams(window.location.search);
+    const query = new URLSearchParams(params);
+    query.set('partial', '1');
+    query.set('page', currentPage);
+    fetch(listURL + '?' + query.toString(), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+      .then(function (r) { return r.text(); })
+      .then(function (html) {
+        const wrap = document.getElementById('tableWrap');
+        wrap.innerHTML = html;
+        wrap.dataset.page = currentPage;
+        bindDetail();
+      });
+  }
+
+  function bindDetail() {
+    document.querySelectorAll('[data-detail]').forEach(function (btn) {
+      btn.onclick = function () {
+        SP.getJSON('/records/' + btn.dataset.detail + '/').then(function (res) {
+          if (!res.status) { SP.toast(res.error, 'error'); return; }
+          const d = res.data;
+          let html = '<div class="row g-3">';
+          html += '<div class="col-md-6"><div class="result-box">' +
+            '<div class="text-muted-sm">车牌号</div><div class="result-plate">' + SP.escape(d.plate_number) + '</div>' +
+            '<div class="mt-2 small">车主：' + SP.escape(d.owner_name) + ' · 车型：' + SP.escape(d.vehicle_type) + '</div>' +
+            '<div class="mt-2 small">入场：' + SP.escape(d.entry_time) + '</div>' +
+            '<div class="small">出场：' + SP.escape(d.exit_time) + '</div>' +
+            '<div class="small">时长：' + SP.escape(d.duration_label) + ' · 来源：' + SP.escape(d.source_label) + '</div>' +
+            '<div class="small">操作员：' + SP.escape(d.operator) + ' · 置信度：' + SP.escape(d.confidence_label) + '</div>' +
+            '<div class="mt-2">状态：' + SP.statusTag(d.status, d.status_label) +
+            ' <span class="fw-bold ms-2">金额 ¥' + SP.escape(d.amount) + '</span></div>' +
+            '<div class="billing-detail mt-2">' + SP.escape(d.billing_detail) + '</div>' +
+            '</div></div>';
+          html += '<div class="col-md-6">';
+          if (d.entry_image) html += '<div class="mb-2"><div class="text-muted-sm mb-1">入口抓拍</div><img src="' + d.entry_image + '" class="capture-preview" style="min-height:0;height:150px;"></div>';
+          if (d.exit_image) html += '<div><div class="text-muted-sm mb-1">出口抓拍</div><img src="' + d.exit_image + '" class="capture-preview" style="min-height:0;height:150px;"></div>';
+          if (!d.entry_image && !d.exit_image) html += '<div class="text-muted-sm">无抓拍图（人工录入）</div>';
+          html += '</div>';
+          if (d.anomalies && d.anomalies.length) {
+            html += '<div class="col-12"><div class="text-muted-sm mb-1">关联异常</div><ul class="small mb-0 ps-3">';
+            d.anomalies.forEach(function (a) {
+              html += '<li>' + SP.escape(a.created_at) + ' · ' + SP.escape(a.type) + '：' + SP.escape(a.description) +
+                '（' + SP.escape(a.status) + '）</li>';
+            });
+            html += '</ul></div>';
+          }
+          html += '</div>';
+          SP.showDetail('停车记录详情 #' + d.id, html);
+        });
+      };
+    });
+  }
+
+  bindDetail();
+</script>
+{% endblock %}

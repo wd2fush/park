@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}出场结算{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h2 class="h5 mb-1">出场结算放行</h2>
+    <p class="text-muted-sm mb-0">
+      {{ lot.name }} · 免费 15 分钟 / 首小时 5 元 / 之后 2 元每小时 / 单日封顶 30 元
+    </p>
+  </div>
+  <div class="d-flex align-items-center gap-2">
+    <span class="badge badge-soft">今日出场 {{ today_exits }} 次</span>
+    {% if engine.available %}
+      <span class="badge bg-success-subtle text-success">识别引擎就绪</span>
+    {% else %}
+      <span class="badge bg-warning-subtle text-warning">识别引擎不可用 · 可人工录入</span>
+    {% endif %}
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="sp-card">
+      <div class="card-head">
+        <h3>出口摄像头抓拍</h3>
+        <div class="d-flex gap-2">
+          <button class="btn btn-sm btn-outline-secondary" id="btnCamera" type="button">开启摄像头</button>
+          <button class="btn btn-sm btn-outline-primary" id="btnUpload" type="button">上传图片</button>
+          <input type="file" id="fileInput" accept="image/*" capture="environment" class="d-none">
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="gate-panel mb-3">
+          <video id="video" autoplay muted playsinline class="d-none"></video>
+          <canvas id="canvas" class="d-none"></canvas>
+          <img id="preview" class="d-none" alt="抓拍预览" style="width:100%;display:block;">
+          <div class="gate-empty" id="camPlaceholder">
+            <div style="font-size:2rem;">🚙</div>
+            <div>开启摄像头后抓拍驶出车辆，系统自动配对入场记录</div>
+            <div class="text-muted-sm">无入场记录时会提示补录入场时间</div>
+          </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <button class="btn btn-success px-4" id="btnCapture" type="button" disabled
+                  style="background: var(--sp-primary); border-color: var(--sp-primary);">抓拍并识别</button>
+          <button class="btn btn-outline-secondary d-none" id="btnReset" type="button">重新抓拍</button>
+        </div>
+        <div class="mt-2 small text-muted" id="resultMessage">抓拍后自动识别车牌并计算停车费。</div>
+      </div>
+    </div>
+
+    <div class="sp-card mt-4">
+      <div class="card-head"><h3>识别结果</h3></div>
+      <div class="card-body">
+        <div class="row g-3 align-items-center">
+          <div class="col-md-5">
+            <div class="result-box text-center">
+              <div class="text-muted-sm mb-1">识别车牌</div>
+              <div class="result-plate" id="resultPlate">—</div>
+              <div class="d-flex justify-content-around mt-2 small">
+                <span>置信度 <strong id="resultConfidence">—</strong></span>
+                <span>耗时 <strong id="resultElapsed">—</strong></span>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-7">
+            <img id="resultImage" class="capture-preview d-none" alt="抓拍图">
+            <div class="text-muted-sm">出口抓拍图、识别置信度会一并保存到停车记录。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="sp-card">
+      <div class="card-head"><h3>出场确认</h3></div>
+      <div class="card-body">
+        <label class="form-label">车牌号（识别不清时可人工修改）</label>
+        <input type="text" class="form-control text-uppercase" id="plateInput" maxlength="8"
+               placeholder="如 京A12345" autocomplete="off">
+        <div class="form-text" id="plateHint"></div>
+
+        <label class="form-label mt-3">补录 / 修正入场时间（可选）</label>
+        <input type="datetime-local" class="form-control" id="entryTime">
+        <div class="form-text">无入场记录或入场时间有误时填写，系统将据此重新计费。</div>
+
+        <div class="d-grid gap-2 mt-3">
+          <button class="btn btn-success" id="btnConfirm" type="button"
+                  style="background: var(--sp-primary); border-color: var(--sp-primary);">
+            人工确认并结算出场
+          </button>
+        </div>
+
+        <div class="fee-box mt-3 d-none" id="feeBox">
+          <div class="text-muted-sm">应收停车费</div>
+          <div class="fee-amount" id="feeAmount">¥ 0.00</div>
+          <div class="d-flex justify-content-between small mt-2">
+            <span class="text-muted">停车时长</span><span id="feeDuration">—</span>
+          </div>
+          <div class="d-flex justify-content-between small mt-1">
+            <span class="text-muted">结算状态</span><span id="feeStatus">—</span>
+          </div>
+          <div class="billing-detail mt-2" id="feeDetail"></div>
+        </div>
+
+        <div class="result-box mt-3 d-none" id="summaryBox"></div>
+      </div>
+    </div>
+
+    <div class="sp-card mt-4">
+      <div class="card-head">
+        <h3>今日出场</h3>
+        <a class="small text-decoration-none" href="{% url 'parking:record_list' %}">查看台账</a>
+      </div>
+      <div class="card-body p-0">
+        <table class="table sp-table align-middle">
+          <thead><tr><th class="ps-3">车牌</th><th>出场</th><th class="text-end">金额</th><th>状态</th></tr></thead>
+          <tbody id="exitList">
+            {% for item in recent_exits %}
+            <tr>
+              <td class="ps-3 plate">{{ item.plate_number }}</td>
+              <td>{{ item.exit_time|date:"H:i" }}</td>
+              <td class="text-end">{{ item.amount|floatformat:2 }}</td>
+              <td><span class="tag tag-{{ item.status }}">{{ item.get_status_display }}</span></td>
+            </tr>
+            {% empty %}
+            <tr id="exitEmpty"><td colspan="4" class="text-center text-muted-sm py-4">暂无出场记录</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/gate.js' %}"></script>
+<script>
+  initGate({
+    mode: 'exit',
+    api: '{% url "parking:api_gate_exit" %}',
+    autoCamera: false
+  });
+</script>
+{% endblock %}

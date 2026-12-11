@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}异常台账{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h2 class="h5 mb-1">异常台账</h2>
+    <p class="text-muted-sm mb-0">覆盖无入场记录、重复入场、超时未出场、识别低置信、车位已满五类异常</p>
+  </div>
+  <span class="badge bg-danger-subtle text-danger">待处理 {{ pending_count }}</span>
+</div>
+
+<div class="sp-card">
+  <div class="card-head">
+    <form class="row g-2 align-items-end" method="get" action="{% url 'parking:anomaly_list' %}">
+      <div class="col-auto">
+        <label class="form-label small mb-1">异常类型</label>
+        <select class="form-select form-select-sm" name="type" style="width: 150px;">
+          <option value="">全部</option>
+          {% for value, label in type_choices %}
+          <option value="{{ value }}" {% if filters.type == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-auto">
+        <label class="form-label small mb-1">处理状态</label>
+        <select class="form-select form-select-sm" name="status" style="width: 120px;">
+          <option value="">全部</option>
+          <option value="pending" {% if filters.status == 'pending' %}selected{% endif %}>待处理</option>
+          <option value="resolved" {% if filters.status == 'resolved' %}selected{% endif %}>已处理</option>
+        </select>
+      </div>
+      <div class="col-auto">
+        <label class="form-label small mb-1">车牌号</label>
+        <input type="search" class="form-control form-control-sm" name="plate" value="{{ filters.plate }}"
+               placeholder="模糊匹配" style="width: 150px;">
+      </div>
+      <div class="col-auto">
+        <button class="btn btn-sm btn-success" type="submit"
+                style="background: var(--sp-primary); border-color: var(--sp-primary);">筛选</button>
+        <a class="btn btn-sm btn-outline-secondary" href="{% url 'parking:anomaly_list' %}">重置</a>
+      </div>
+    </form>
+  </div>
+  <div id="tableWrap" data-page="{{ page_obj.number }}">
+    {% include "parking/_anomaly_table.html" %}
+  </div>
+</div>
+
+<div class="modal fade" id="handleModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">标记异常为已处理</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <label class="form-label">处理说明</label>
+        <textarea class="form-control" rows="3" id="handleNote" placeholder="如：已联系车主补缴、已核对补录时间等"></textarea>
+        <input type="hidden" id="handleId">
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light" data-bs-dismiss="modal">取消</button>
+        <button type="button" class="btn btn-success" id="btnHandleSubmit"
+                style="background: var(--sp-primary); border-color: var(--sp-primary);">确认处理</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  const handleModal = new bootstrap.Modal(document.getElementById('handleModal'));
+
+  function bindActions() {
+    document.querySelectorAll('[data-handle]').forEach(function (btn) {
+      btn.onclick = function () {
+        document.getElementById('handleId').value = btn.dataset.handle;
+        document.getElementById('handleNote').value = '';
+        handleModal.show();
+      };
+    });
+    document.querySelectorAll('[data-record]').forEach(function (link) {
+      link.onclick = function (event) {
+        event.preventDefault();
+        SP.getJSON('/records/' + link.dataset.record + '/').then(function (res) {
+          if (!res.status) { SP.toast(res.error, 'error'); return; }
+          const d = res.data;
+          SP.showDetail('关联记录 #' + d.id,
+            '<div class="small">车牌：<span class="plate">' + SP.escape(d.plate_number) + '</span></div>' +
+            '<div class="small mt-1">入场：' + SP.escape(d.entry_time) + ' · 出场：' + SP.escape(d.exit_time) + '</div>' +
+            '<div class="small mt-1">时长：' + SP.escape(d.duration_label) + ' · 金额：¥' + SP.escape(d.amount) + '</div>' +
+            '<div class="small mt-1">状态：' + SP.escape(d.status_label) + ' · 来源：' + SP.escape(d.source_label) + '</div>' +
+            '<div class="billing-detail mt-2">' + SP.escape(d.billing_detail) + '</div>');
+        });
+      };
+    });
+  }
+
+  document.getElementById('btnHandleSubmit').addEventListener('click', function () {
+    const id = document.getElementById('handleId').value;
+    const note = document.getElementById('handleNote').value.trim();
+    SP.post('{% url "parking:anomaly_handle" %}', { id: id, note: note }).then(function (res) {
+      SP.toast(res.status ? res.data.message : res.error, res.status ? 'success' : 'error');
+      if (res.status) {
+        handleModal.hide();
+        window.location.reload();
+      }
+    });
+  });
+
+  bindActions();
+</script>
+{% endblock %}

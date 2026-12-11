@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}进场抓拍识别{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h2 class="h5 mb-1">进场抓拍识别</h2>
+    <p class="text-muted-sm mb-0">
+      {{ lot.name }} · 总车位 {{ lot.total_spaces }} · 已占用 {{ lot.occupied_count }}
+      · 识别阈值 {{ threshold|floatformat:2 }}
+    </p>
+  </div>
+  <div class="d-flex align-items-center gap-2">
+    <span class="badge badge-soft" id="availableBadge">剩余车位 {{ lot.available_spaces }}</span>
+    {% if engine.available %}
+      <span class="badge bg-success-subtle text-success">识别引擎就绪</span>
+    {% else %}
+      <span class="badge bg-warning-subtle text-warning">识别引擎不可用 · 可人工录入</span>
+    {% endif %}
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="sp-card">
+      <div class="card-head">
+        <h3>摄像头抓拍</h3>
+        <div class="d-flex gap-2">
+          <button class="btn btn-sm btn-outline-secondary" id="btnCamera" type="button">开启摄像头</button>
+          <button class="btn btn-sm btn-outline-primary" id="btnUpload" type="button">上传图片</button>
+          <input type="file" id="fileInput" accept="image/*" capture="environment" class="d-none">
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="gate-panel mb-3">
+          <video id="video" autoplay muted playsinline class="d-none"></video>
+          <canvas id="canvas" class="d-none"></canvas>
+          <img id="preview" class="d-none" alt="抓拍预览" style="width:100%;display:block;">
+          <div class="gate-empty" id="camPlaceholder">
+            <div style="font-size:2rem;">🚗</div>
+            <div>点击右上角“开启摄像头”，将车头对准取景框后抓拍</div>
+            <div class="text-muted-sm">也可上传本地照片进行识别</div>
+          </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <button class="btn btn-success px-4" id="btnCapture" type="button" disabled
+                  style="background: var(--sp-primary); border-color: var(--sp-primary);">抓拍并识别</button>
+          <button class="btn btn-outline-secondary d-none" id="btnReset" type="button">重新抓拍</button>
+        </div>
+        <div class="mt-2 small text-muted" id="resultMessage">抓拍后自动识别车牌，识别结果会显示在这里。</div>
+      </div>
+    </div>
+
+    <div class="sp-card mt-4">
+      <div class="card-head"><h3>识别结果</h3></div>
+      <div class="card-body">
+        <div class="row g-3 align-items-center">
+          <div class="col-md-5">
+            <div class="result-box text-center">
+              <div class="text-muted-sm mb-1">识别车牌</div>
+              <div class="result-plate" id="resultPlate">—</div>
+              <div class="d-flex justify-content-around mt-2 small">
+                <span>置信度 <strong id="resultConfidence">—</strong></span>
+                <span>耗时 <strong id="resultElapsed">—</strong></span>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-7">
+            <img id="resultImage" class="capture-preview d-none" alt="抓拍图">
+            <div class="text-muted-sm" id="imageUrlHint">抓拍图将随记录一并入库，便于后续追溯。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="sp-card">
+      <div class="card-head"><h3>车牌确认与入场</h3></div>
+      <div class="card-body">
+        <label class="form-label">车牌号（识别不清时可人工修改）</label>
+        <input type="text" class="form-control text-uppercase" id="plateInput" maxlength="8"
+               placeholder="如 京A12345" autocomplete="off">
+        <div class="form-text" id="plateHint"></div>
+
+        <div class="alert alert-light border mt-3 mb-3 small">
+          判定规则：该车牌无未结束记录 → 允许进场；同车牌 60 秒内重复请求按幂等处理；
+          已有在场记录再次进场记“重复入场”异常；车位已满拒绝入场并记异常。
+        </div>
+
+        <div class="d-grid gap-2">
+          <button class="btn btn-success" id="btnConfirm" type="button"
+                  style="background: var(--sp-primary); border-color: var(--sp-primary);">
+            人工确认并创建入场记录
+          </button>
+        </div>
+
+        <div class="result-box mt-3 d-none" id="summaryBox"></div>
+      </div>
+    </div>
+
+    <div class="sp-card mt-4">
+      <div class="card-head">
+        <h3>在场车辆 <span class="badge badge-soft">{{ parked_count }}</span></h3>
+        <a class="small text-decoration-none" href="{% url 'parking:record_list' %}?status=parked">查看全部</a>
+      </div>
+      <div class="card-body p-0">
+        <table class="table sp-table align-middle">
+          <thead>
+            <tr><th class="ps-3">车牌</th><th>入场时间</th><th>状态</th></tr>
+          </thead>
+          <tbody id="parkedList">
+            {% for item in parked_records %}
+            <tr>
+              <td class="ps-3 plate">{{ item.plate_number }}</td>
+              <td>{{ item.entry_time|date:"H:i:s" }}</td>
+              <td><span class="tag tag-parked">在场</span></td>
+            </tr>
+            {% empty %}
+            <tr id="parkedEmpty"><td colspan="3" class="text-center text-muted-sm py-4">当前无在场车辆</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/gate.js' %}"></script>
+<script>
+  initGate({
+    mode: 'entry',
+    api: '{% url "parking:api_gate_entry" %}',
+    autoCamera: false
+  });
+</script>
+{% endblock %}

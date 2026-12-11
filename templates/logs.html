@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}操作日志{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h2 class="h5 mb-1">操作日志</h2>
+    <p class="text-muted-sm mb-0">记录补录、人工确认、导入、删除、异常处理等关键操作，便于追溯</p>
+  </div>
+  <span class="text-muted-sm">共 {{ total }} 条</span>
+</div>
+
+<div class="sp-card">
+  <div class="card-head">
+    <form class="row g-2 align-items-end" method="get" action="{% url 'parking:log_list' %}">
+      <div class="col-auto">
+        <label class="form-label small mb-1">动作</label>
+        <select class="form-select form-select-sm" name="action" style="width: 180px;">
+          <option value="">全部</option>
+          {% for item in actions %}
+          <option value="{{ item }}" {% if action == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-auto">
+        <label class="form-label small mb-1">关键字</label>
+        <input type="search" class="form-control form-control-sm" name="q" value="{{ keyword }}"
+               placeholder="对象 / 明细 / 操作人" style="width: 220px;">
+      </div>
+      <div class="col-auto">
+        <button class="btn btn-sm btn-success" type="submit"
+                style="background: var(--sp-primary); border-color: var(--sp-primary);">筛选</button>
+        <a class="btn btn-sm btn-outline-secondary" href="{% url 'parking:log_list' %}">重置</a>
+      </div>
+    </form>
+  </div>
+  <div class="table-responsive">
+    <table class="table sp-table align-middle">
+      <thead>
+        <tr>
+          <th class="ps-3">时间</th>
+          <th>操作人</th>
+          <th>动作</th>
+          <th>对象</th>
+          <th>明细</th>
+          <th class="pe-3">IP</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in page_obj %}
+        <tr>
+          <td class="ps-3">{{ log.created_at|date:"Y-m-d H:i:s" }}</td>
+          <td>{{ log.operator.username|default:"系统" }}</td>
+          <td><span class="tag tag-soft">{{ log.action }}</span></td>
+          <td class="plate">{{ log.target }}</td>
+          <td class="small" style="max-width: 420px;">{{ log.detail }}</td>
+          <td class="text-muted-sm pe-3">{{ log.ip|default:"-" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="text-center text-muted-sm py-5">暂无操作日志</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 border-top">
+    <div class="text-muted-sm">第 {{ page_obj.number }} / {{ page_obj.paginator.num_pages }} 页</div>
+    {% if page_obj.has_other_pages %}
+    <nav>
+      <ul class="pagination pagination-sm mb-0">
+        {% if page_obj.has_previous %}
+        <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}{{ querystring }}">上一页</a></li>
+        {% endif %}
+        {% for num in page_obj.paginator.page_range %}
+          {% if num == page_obj.number %}
+            <li class="page-item active"><span class="page-link">{{ num }}</span></li>
+          {% elif num > page_obj.number|add:-3 and num < page_obj.number|add:3 %}
+            <li class="page-item"><a class="page-link" href="?page={{ num }}{{ querystring }}">{{ num }}</a></li>
+          {% endif %}
+        {% endfor %}
+        {% if page_obj.has_next %}
+        <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}{{ querystring }}">下一页</a></li>
+        {% endif %}
+      </ul>
+    </nav>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

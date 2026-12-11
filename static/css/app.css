@@ -1,0 +1,150 @@
+/* 智慧停车管理系统 - 自定义样式 */
+:root {
+  --sp-primary: #1f6f5c;
+  --sp-primary-dark: #164e41;
+  --sp-primary-light: #e8f4f0;
+  --sp-accent: #f0a13a;
+  --sp-text: #1f2a30;
+  --sp-muted: #6b7d85;
+  --sp-border: #e3ece9;
+  --sp-bg: #f4f7f6;
+}
+
+body {
+  background: var(--sp-bg);
+  color: var(--sp-text);
+  font-family: "Microsoft YaHei", "PingFang SC", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+/* 顶部导航 */
+.sp-navbar {
+  background: linear-gradient(100deg, var(--sp-primary-dark), var(--sp-primary));
+  box-shadow: 0 2px 10px rgba(22, 78, 65, .18);
+}
+.sp-navbar .navbar-brand { color: #fff; letter-spacing: .5px; }
+.sp-navbar .nav-link { color: rgba(255, 255, 255, .82); border-radius: 6px; padding: .5rem .85rem; }
+.sp-navbar .nav-link:hover, .sp-navbar .nav-link.active { color: #fff; background: rgba(255, 255, 255, .14); }
+.sp-logo {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; border-radius: 9px;
+  background: #fff; color: var(--sp-primary); font-weight: 800;
+}
+.sp-role { background: rgba(255, 255, 255, .22); font-weight: 500; }
+
+/* 卡片 */
+.sp-card {
+  background: #fff;
+  border: 1px solid var(--sp-border);
+  border-radius: 14px;
+  box-shadow: 0 1px 3px rgba(31, 111, 92, .06);
+}
+.sp-card .card-head {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--sp-border);
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  flex-wrap: wrap;
+}
+.sp-card .card-head h2, .sp-card .card-head h3 { font-size: 1rem; font-weight: 600; margin: 0; }
+.sp-card .card-body { padding: 18px; }
+
+/* 指标卡 */
+.metric-card {
+  background: #fff; border: 1px solid var(--sp-border); border-radius: 14px;
+  padding: 16px 18px; height: 100%; position: relative; overflow: hidden;
+}
+.metric-card::after {
+  content: ""; position: absolute; right: -18px; top: -18px;
+  width: 68px; height: 68px; border-radius: 50%; background: var(--sp-primary-light);
+  opacity: .7;
+}
+.metric-card .label { color: var(--sp-muted); font-size: .82rem; }
+.metric-card .value { font-size: 1.65rem; font-weight: 700; color: var(--sp-primary-dark); line-height: 1.25; }
+.metric-card .value small { font-size: .8rem; color: var(--sp-muted); font-weight: 500; }
+.metric-card .hint { color: var(--sp-muted); font-size: .76rem; }
+
+/* 表格 */
+.sp-table { margin-bottom: 0; font-size: .88rem; }
+.sp-table thead th {
+  background: #f7fbfa; color: var(--sp-muted); font-weight: 600;
+  border-bottom: 1px solid var(--sp-border); white-space: nowrap; font-size: .82rem;
+}
+.sp-table td { vertical-align: middle; }
+.sp-table tbody tr:hover { background: #f9fcfb; }
+
+/* 状态标签 */
+.tag { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: .76rem; line-height: 1.6; }
+.tag-parked { background: #e7f1ff; color: #1c5fbb; }
+.tag-paid { background: #e6f4ec; color: #1f7a4d; }
+.tag-free { background: #eef2f5; color: #4b5c66; }
+.tag-monthly { background: #f1e9ff; color: #6b3bc4; }
+.tag-abnormal { background: #fdeaea; color: #b42318; }
+.tag-pending { background: #fdeaea; color: #b42318; }
+.tag-resolved { background: #e6f4ec; color: #1f7a4d; }
+.tag-soft { background: var(--sp-primary-light); color: var(--sp-primary-dark); }
+
+/* 表格中的车牌 */
+.plate {
+  font-family: "Consolas", "Courier New", monospace; font-weight: 700;
+  letter-spacing: .5px; color: var(--sp-primary-dark);
+}
+
+/* 抓拍图 */
+.capture-preview {
+  width: 100%; border-radius: 12px; border: 1px solid var(--sp-border);
+  background: #0f1a18; min-height: 260px; object-fit: contain;
+}
+.thumb { width: 54px; height: 40px; object-fit: cover; border-radius: 6px; border: 1px solid var(--sp-border); }
+
+/* 抓拍工作台 */
+.gate-panel { border-radius: 16px; overflow: hidden; background: #0d1414; position: relative; }
+.gate-panel video, .gate-panel canvas { width: 100%; display: block; }
+.gate-empty {
+  min-height: 300px; display: flex; flex-direction: column; gap: 8px;
+  align-items: center; justify-content: center; color: #9fb4b0; font-size: .9rem;
+}
+.result-box { border: 1px dashed var(--sp-border); border-radius: 12px; padding: 14px; background: #fbfdfc; }
+.result-plate { font-size: 1.5rem; font-weight: 800; letter-spacing: 2px; }
+
+/* 计费结果 */
+.fee-box { border-radius: 12px; background: #fbfdfc; border: 1px solid var(--sp-border); padding: 14px; }
+.fee-amount { font-size: 1.9rem; font-weight: 800; line-height: 1.2; }
+.billing-detail { font-size: .78rem; color: var(--sp-muted); line-height: 1.6; max-height: 120px; overflow: auto; }
+
+/* ECharts 容器 */
+.chart { width: 100%; height: 300px; }
+
+/* Toast */
+.toast-stack { position: fixed; top: 76px; right: 22px; z-index: 1090; display: flex; flex-direction: column; gap: 10px; }
+.sp-toast {
+  min-width: 240px; max-width: 380px; background: #fff; border-left: 4px solid var(--sp-primary);
+  border-radius: 10px; padding: 12px 16px; box-shadow: 0 8px 24px rgba(16, 40, 35, .16);
+  font-size: .88rem; animation: spSlideIn .18s ease-out;
+}
+.sp-toast.error { border-left-color: #d92d20; }
+.sp-toast.warn { border-left-color: var(--sp-accent); }
+@keyframes spSlideIn { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+
+/* 登录页 */
+.login-wrap {
+  min-height: 100vh; display: grid; grid-template-columns: 1.1fr .9fr;
+  background: radial-gradient(circle at 20% 20%, #1f6f5c, #10201c 70%);
+}
+.login-side { padding: 60px; color: #e7f2ef; display: flex; flex-direction: column; justify-content: center; }
+.login-side h1 { font-size: 2.2rem; font-weight: 700; }
+.login-side .feature { display: flex; gap: 10px; align-items: flex-start; margin-top: 18px; color: #cfe3dd; }
+.login-side .feature i { width: 6px; height: 6px; border-radius: 50%; background: var(--sp-accent); margin-top: 9px; }
+.login-card { background: #fff; display: flex; align-items: center; justify-content: center; padding: 40px; }
+.login-form { width: 100%; max-width: 360px; }
+.captcha-img { height: 44px; border-radius: 8px; cursor: pointer; border: 1px solid var(--sp-border); }
+@media (max-width: 900px) {
+  .login-wrap { grid-template-columns: 1fr; }
+  .login-side { display: none; }
+}
+
+/* 其它 */
+.text-muted-sm { color: var(--sp-muted); font-size: .82rem; }
+.empty-state { padding: 40px 0; text-align: center; color: var(--sp-muted); font-size: .9rem; }
+.pagination .page-link { color: var(--sp-primary-dark); }
+.pagination .active > .page-link { background: var(--sp-primary); border-color: var(--sp-primary); color: #fff; }
+.sp-section-title { font-size: 1rem; font-weight: 600; margin: 0 0 12px; }
+.badge-soft { background: var(--sp-primary-light); color: var(--sp-primary-dark); font-weight: 500; }

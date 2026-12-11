@@ -1,0 +1,260 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}数据看板{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h2 class="h5 mb-1">数据看板</h2>
+    <p class="text-muted-sm mb-0">
+      {{ lot.name }} · {{ today }} · 数据实时取自数据库聚合
+    </p>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-sm btn-outline-success" href="{% url 'parking:gate_entry' %}">进入抓拍台</a>
+    {% if can_export %}
+    <a class="btn btn-sm btn-outline-secondary" href="{% url 'parking:record_list' %}">查看台账</a>
+    {% endif %}
+  </div>
+</div>
+
+{% if denied %}
+<div class="alert alert-warning py-2">该操作仅管理员可执行，已跳转回看板。</div>
+{% endif %}
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-xl-2">
+    <div class="metric-card">
+      <div class="label">今日入场</div>
+      <div class="value">{{ metrics.today_entries }}<small> 次</small></div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-2">
+    <div class="metric-card">
+      <div class="label">今日出场</div>
+      <div class="value">{{ metrics.today_exits }}<small> 次</small></div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-2">
+    <div class="metric-card">
+      <div class="label">在场车辆 / 总车位</div>
+      <div class="value">{{ metrics.parked }}<small> / {{ metrics.total_spaces }}</small></div>
+      <div class="hint">剩余 {{ metrics.available }} 个车位</div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-2">
+    <div class="metric-card">
+      <div class="label">车位占用率</div>
+      <div class="value">{{ metrics.occupancy_rate }}<small>%</small></div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-2">
+    <div class="metric-card">
+      <div class="label">今日收入</div>
+      <div class="value">¥{{ metrics.today_income }}</div>
+      <div class="hint">免费 {{ metrics.today_free }} · 月卡 {{ metrics.today_monthly }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-2">
+    <div class="metric-card">
+      <div class="label">待处理异常</div>
+      <div class="value">{{ metrics.pending_anomalies }}<small> 条</small></div>
+      <div class="hint"><a class="text-decoration-none" href="{% url 'parking:anomaly_list' %}?status=pending">前往处理</a></div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-xl-8">
+    <div class="sp-card h-100">
+      <div class="card-head">
+        <h3>近 7 日收入趋势（元）</h3>
+        <span class="text-muted-sm">点击某日查看当日流水</span>
+      </div>
+      <div class="card-body">
+        <div class="chart" id="trendChart"></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-xl-4">
+    <div class="sp-card h-100">
+      <div class="card-head"><h3>车型分布</h3></div>
+      <div class="card-body">
+        <div class="chart" id="typeChart"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-8">
+    <div class="sp-card h-100">
+      <div class="card-head"><h3>24 小时进场分布（今日）</h3></div>
+      <div class="card-body">
+        <div class="chart" id="hourChart"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-4">
+    <div class="sp-card h-100">
+      <div class="card-head">
+        <h3>待处理异常</h3>
+        <a class="small text-decoration-none" href="{% url 'parking:anomaly_list' %}">全部</a>
+      </div>
+      <div class="card-body p-0">
+        <ul class="list-group list-group-flush">
+          {% for item in pending_list %}
+          <li class="list-group-item px-3 py-2">
+            <div class="d-flex justify-content-between align-items-center">
+              <span class="plate small">{{ item.plate_number|default:"-" }}</span>
+              <span class="tag tag-abnormal">{{ item.get_anomaly_type_display }}</span>
+            </div>
+            <div class="text-muted-sm mt-1">{{ item.created_at|date:"m-d H:i" }} · {{ item.description|truncatechars:42 }}</div>
+          </li>
+          {% empty %}
+          <li class="list-group-item text-center text-muted-sm py-4">暂无待处理异常</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-8">
+    <div class="sp-card h-100">
+      <div class="card-head">
+        <h3>最近停车记录</h3>
+        <a class="small text-decoration-none" href="{% url 'parking:record_list' %}">全部记录</a>
+      </div>
+      <div class="card-body p-0">
+        <table class="table sp-table align-middle">
+          <thead><tr><th class="ps-3">车牌</th><th>入场</th><th>状态</th><th class="text-end pe-3">金额</th></tr></thead>
+          <tbody>
+            {% for item in recent_records %}
+            <tr>
+              <td class="ps-3 plate">{{ item.plate_number }}</td>
+              <td>{{ item.entry_time|date:"m-d H:i" }}</td>
+              <td><span class="tag tag-{{ item.status }}">{{ item.get_status_display }}</span></td>
+              <td class="text-end pe-3">{{ item.amount|floatformat:2 }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" class="text-center text-muted-sm py-4">暂无记录</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-4">
+    <div class="sp-card h-100">
+      <div class="card-head">
+        <h3>月卡到期提醒（7 天内）</h3>
+        {% if is_admin %}<a class="small text-decoration-none" href="{% url 'parking:card_list' %}?state=soon">管理</a>{% endif %}
+      </div>
+      <div class="card-body p-0">
+        <ul class="list-group list-group-flush">
+          {% for card in expiring_cards %}
+          <li class="list-group-item px-3 py-2 d-flex justify-content-between align-items-center">
+            <div>
+              <div class="plate small">{{ card.vehicle.plate_number }}</div>
+              <div class="text-muted-sm">{{ card.vehicle.owner_name }}</div>
+            </div>
+            <div class="text-end">
+              <div class="small">{{ card.end_date|date:"Y-m-d" }}</div>
+              <span class="text-muted-sm">剩余 {{ card.days_left }} 天</span>
+            </div>
+          </li>
+          {% empty %}
+          <li class="list-group-item text-center text-muted-sm py-4">7 天内没有到期月卡</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'vendor/echarts/echarts.min.js' %}"></script>
+{{ chart_data|json_script:"chartData" }}
+<script>
+  const chartData = JSON.parse(document.getElementById('chartData').textContent);
+  const PRIMARY = '#1f6f5c';
+  const ACCENT = '#f0a13a';
+  const palette = ['#1f6f5c', '#4ba38c', '#8ec9b8', '#f0a13a', '#c9704a', '#7b8d9a', '#b5c7c1'];
+
+  const trendChart = echarts.init(document.getElementById('trendChart'));
+  trendChart.setOption({
+    color: [PRIMARY, ACCENT],
+    tooltip: { trigger: 'axis' },
+    legend: { data: ['收入(元)', '出场车辆'], right: 0, top: 0, textStyle: { fontSize: 11 } },
+    grid: { left: 40, right: 40, top: 40, bottom: 30 },
+    xAxis: { type: 'category', data: chartData.trend.labels, boundaryGap: false,
+             axisLine: { lineStyle: { color: '#dfe9e6' } }, axisLabel: { color: '#6b7d85' } },
+    yAxis: [
+      { type: 'value', name: '元', splitLine: { lineStyle: { color: '#f0f5f3' } }, axisLabel: { color: '#6b7d85' } },
+      { type: 'value', name: '辆', splitLine: { show: false }, axisLabel: { color: '#6b7d85' } }
+    ],
+    series: [
+      { name: '收入(元)', type: 'line', smooth: true, symbolSize: 8, data: chartData.trend.income,
+        areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1,
+          [{ offset: 0, color: 'rgba(31,111,92,.28)' }, { offset: 1, color: 'rgba(31,111,92,.02)' }]) },
+        lineStyle: { width: 3 } },
+      { name: '出场车辆', type: 'bar', yAxisIndex: 1, barWidth: 12,
+        itemStyle: { color: 'rgba(240,161,58,.55)', borderRadius: [4, 4, 0, 0] }, data: chartData.trend.orders }
+    ]
+  });
+  trendChart.on('click', function (params) {
+    const day = chartData.trend.dates[params.dataIndex];
+    if (!day) return;
+    SP.getJSON('{% url "parking:record_day" %}?date=' + day).then(function (res) {
+      if (!res.status) { SP.toast(res.error, 'error'); return; }
+      const d = res.data;
+      let html = '<div class="d-flex justify-content-between mb-2 small text-muted">' +
+        '<span>' + d.date + ' 出场流水</span><span>共 ' + d.count + ' 笔 · 合计 ¥' + d.amount + '</span></div>';
+      if (!d.items.length) {
+        html += '<div class="text-center text-muted-sm py-4">当日无出场流水</div>';
+      } else {
+        html += '<table class="table sp-table"><thead><tr><th>车牌</th><th>出场</th><th>时长</th>' +
+          '<th>状态</th><th class="text-end">金额</th></tr></thead><tbody>';
+        d.items.forEach(function (item) {
+          html += '<tr><td class="plate">' + SP.escape(item.plate_number) + '</td><td>' + SP.escape(item.exit_time) + '</td>' +
+            '<td>' + SP.escape(item.duration_label) + '</td><td>' + SP.escape(item.status_label) + '</td>' +
+            '<td class="text-end">' + SP.escape(item.amount) + '</td></tr>';
+        });
+        html += '</tbody></table>';
+      }
+      SP.showDetail(d.date + ' 流水明细', html);
+    });
+  });
+
+  const typeChart = echarts.init(document.getElementById('typeChart'));
+  typeChart.setOption({
+    color: palette,
+    tooltip: { trigger: 'item', formatter: '{b}: {c} 次 ({d}%)' },
+    legend: { bottom: 0, textStyle: { fontSize: 11 } },
+    series: [{
+      type: 'pie', radius: ['42%', '66%'], center: ['50%', '44%'],
+      avoidLabelOverlap: true,
+      itemStyle: { borderColor: '#fff', borderWidth: 2 },
+      label: { formatter: '{b}\n{d}%', fontSize: 11 },
+      data: chartData.type_distribution.length ? chartData.type_distribution : [{ name: '暂无数据', value: 1 }]
+    }]
+  });
+
+  const hourChart = echarts.init(document.getElementById('hourChart'));
+  hourChart.setOption({
+    tooltip: { trigger: 'axis' },
+    grid: { left: 40, right: 20, top: 24, bottom: 30 },
+    xAxis: { type: 'category', data: Array.from({ length: 24 }, (_, i) => i + '时'),
+             axisLine: { lineStyle: { color: '#dfe9e6' } }, axisLabel: { color: '#6b7d85', fontSize: 10 } },
+    yAxis: { type: 'value', splitLine: { lineStyle: { color: '#f0f5f3' } }, axisLabel: { color: '#6b7d85' } },
+    series: [{
+      type: 'bar', data: chartData.hour_distribution, barWidth: '55%',
+      itemStyle: { color: PRIMARY, borderRadius: [4, 4, 0, 0] }
+    }]
+  });
+
+  window.addEventListener('resize', function () {
+    trendChart.resize(); typeChart.resize(); hourChart.resize();
+  });
+</script>
+{% endblock %}

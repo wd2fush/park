@@ -1,0 +1,81 @@
+<div class="table-responsive">
+  <table class="table sp-table align-middle">
+    <thead>
+      <tr>
+        <th class="ps-3">车牌号</th>
+        <th>车主</th>
+        <th>生效日期</th>
+        <th>到期日期</th>
+        <th class="text-end">金额(元)</th>
+        <th>状态</th>
+        <th>剩余天数</th>
+        <th class="text-end pe-3">操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for card in page_obj %}
+      <tr>
+        <td class="ps-3"><span class="plate">{{ card.vehicle.plate_number }}</span></td>
+        <td>{{ card.vehicle.owner_name }}</td>
+        <td>{{ card.start_date|date:"Y-m-d" }}</td>
+        <td>{{ card.end_date|date:"Y-m-d" }}</td>
+        <td class="text-end">{{ card.amount|floatformat:2 }}</td>
+        <td>
+          {% if card.state_label == '生效中' %}
+            <span class="tag tag-monthly">生效中</span>
+          {% elif card.state_label == '已过期' %}
+            <span class="tag tag-abnormal">已过期</span>
+          {% else %}
+            <span class="tag tag-free">{{ card.state_label }}</span>
+          {% endif %}
+        </td>
+        <td>
+          {% if card.status == 'active' and card.end_date >= today %}
+            <span class="text-muted-sm">{{ card.days_left }} 天</span>
+            {% if card.days_left <= 7 %}<span class="badge bg-warning text-dark ms-1">即将到期</span>{% endif %}
+          {% else %}
+            <span class="text-muted-sm">-</span>
+          {% endif %}
+        </td>
+        <td class="text-end pe-3">
+          <button class="btn btn-sm btn-outline-primary" type="button" data-edit="{{ card.pk }}"
+                  data-vehicle="{{ card.vehicle_id }}" data-start="{{ card.start_date|date:'Y-m-d' }}"
+                  data-end="{{ card.end_date|date:'Y-m-d' }}" data-amount="{{ card.amount }}"
+                  data-status="{{ card.status }}" data-plate="{{ card.vehicle.plate_number }}">编辑</button>
+          <button class="btn btn-sm btn-outline-success" type="button" data-renew="{{ card.pk }}"
+                  data-plate="{{ card.vehicle.plate_number }}">续费</button>
+          <button class="btn btn-sm btn-outline-danger" type="button" data-delete="{{ card.pk }}"
+                  data-plate="{{ card.vehicle.plate_number }}">删除</button>
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="8" class="text-center text-muted-sm py-5">
+        暂无月卡记录{% if keyword %}（关键字“{{ keyword }}”无匹配结果）{% endif %}
+      </td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 border-top">
+  <div class="text-muted-sm">共 {{ total }} 条记录 · 第 {{ page_obj.number }} / {{ page_obj.paginator.num_pages }} 页</div>
+  {% if page_obj.has_other_pages %}
+  <nav>
+    <ul class="pagination pagination-sm mb-0">
+      {% if page_obj.has_previous %}
+      <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if base_query %}&{{ base_query }}{% endif %}">上一页</a></li>
+      {% endif %}
+      {% for num in page_obj.paginator.page_range %}
+        {% if num == page_obj.number %}
+          <li class="page-item active"><span class="page-link">{{ num }}</span></li>
+        {% elif num > page_obj.number|add:-3 and num < page_obj.number|add:3 %}
+          <li class="page-item"><a class="page-link" href="?page={{ num }}{% if base_query %}&{{ base_query }}{% endif %}">{{ num }}</a></li>
+        {% endif %}
+      {% endfor %}
+      {% if page_obj.has_next %}
+      <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}{% if base_query %}&{{ base_query }}{% endif %}">下一页</a></li>
+      {% endif %}
+    </ul>
+  </nav>
+  {% endif %}
+</div>

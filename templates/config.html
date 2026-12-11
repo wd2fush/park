@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}车场与计费配置{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h2 class="h5 mb-1">车场与计费规则配置</h2>
+    <p class="text-muted-sm mb-0">计费参数写入数据库，出场结算时实时读取，修改后立即生效</p>
+  </div>
+  <span class="badge badge-soft">当前生效：{{ rule.name|default:"默认规则" }}</span>
+</div>
+
+<div class="row g-4">
+  <div class="col-xl-7">
+    <div class="sp-card h-100">
+      <div class="card-head"><h3>计费规则</h3></div>
+      <div class="card-body">
+        <form id="ruleForm" novalidate>
+          {% csrf_token %}
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label">规则名称</label>
+              <input type="text" class="form-control" name="name" value="{{ rule.name }}">
+              <div class="invalid-feedback" data-err="name"></div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">免费时长（分钟）</label>
+              <input type="number" class="form-control" name="free_minutes" value="{{ rule.free_minutes }}" min="0" max="120">
+              <div class="invalid-feedback" data-err="free_minutes"></div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">计费单位（分钟）</label>
+              <input type="number" class="form-control" name="billing_unit_minutes" value="{{ rule.billing_unit_minutes }}" min="1" max="60">
+              <div class="invalid-feedback" data-err="billing_unit_minutes"></div>
+              <div class="form-text">不足一个单位按向上取整</div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">首小时单价（元）</label>
+              <input type="number" class="form-control" name="first_hour_price" value="{{ rule.first_hour_price }}" step="0.01" min="0">
+              <div class="invalid-feedback" data-err="first_hour_price"></div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">之后每小时单价（元）</label>
+              <input type="number" class="form-control" name="extra_hour_price" value="{{ rule.extra_hour_price }}" step="0.01" min="0">
+              <div class="invalid-feedback" data-err="extra_hour_price"></div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">单日封顶（元）</label>
+              <input type="number" class="form-control" name="daily_cap" value="{{ rule.daily_cap }}" step="0.01" min="0">
+              <div class="invalid-feedback" data-err="daily_cap"></div>
+            </div>
+          </div>
+          <div class="alert alert-light border mt-3 mb-3 small">
+            当前规则说明：免费 {{ rule.free_minutes }} 分钟；首小时 {{ rule.first_hour_price }} 元；
+            之后 {{ rule.extra_hour_price }} 元/小时；不足 {{ rule.billing_unit_minutes }} 分钟向上取整；
+            单日封顶 {{ rule.daily_cap }} 元；跨自然日分别计算。
+          </div>
+          <button class="btn btn-success" type="submit"
+                  style="background: var(--sp-primary); border-color: var(--sp-primary);">保存计费规则</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-5">
+    <div class="sp-card h-100">
+      <div class="card-head"><h3>车场信息</h3></div>
+      <div class="card-body">
+        <form id="lotForm" novalidate>
+          {% csrf_token %}
+          <div class="mb-3">
+            <label class="form-label">车场名称</label>
+            <input type="text" class="form-control" name="name" value="{{ lot.name }}">
+            <div class="invalid-feedback" data-err="name"></div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">总车位数</label>
+            <input type="number" class="form-control" name="total_spaces" value="{{ lot.total_spaces }}" min="1" max="5000">
+            <div class="invalid-feedback" data-err="total_spaces"></div>
+            <div class="form-text">当前已占用 {{ lot.occupied_count }} 个，剩余 {{ lot.available_spaces }} 个</div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">地址</label>
+            <input type="text" class="form-control" name="address" value="{{ lot.address }}">
+            <div class="invalid-feedback" data-err="address"></div>
+          </div>
+          <button class="btn btn-success" type="submit"
+                  style="background: var(--sp-primary); border-color: var(--sp-primary);">保存车场信息</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  function bindForm(formId, url) {
+    const form = document.getElementById(formId);
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      SP.clearErrors(form);
+      const btn = form.querySelector('[type="submit"]');
+      btn.disabled = true;
+      SP.post(url, new FormData(form))
+        .then(function (res) {
+          if (res.status) {
+            SP.toast(res.data.message);
+            setTimeout(function () { window.location.reload(); }, 900);
+          } else {
+            SP.setFieldErrors(form, res.errors);
+            SP.toast(res.error, 'error');
+          }
+        })
+        .catch(function (err) { SP.toast(err.message, 'error'); })
+        .finally(function () { btn.disabled = false; });
+    });
+  }
+
+  bindForm('ruleForm', '{% url "parking:config_rule_save" %}');
+  bindForm('lotForm', '{% url "parking:config_lot_save" %}');
+</script>
+{% endblock %}
